@@ -1,0 +1,114 @@
+version: "3.8"
+
+services:
+    # app
+    app:
+        build:
+            context: ./docker/services/app
+            dockerfile: app.dockerfile
+            args:
+                DOCKER_USER: '${DOCKER_USER:-ubuntu}'
+                DOCKER_UID: '${DOCKER_UID:-1000}'
+        restart: unless-stopped
+        working_dir: /var/www/
+        extra_hosts:
+            - 'host.docker.internal:host-gateway'
+        ports:
+            - '${VITE_PORT:-5173}:${VITE_PORT:-5173}'      
+        volumes:
+            - ./:/var/www
+        depends_on:
+            - redis
+            - mysql
+        networks:
+            - laravel
+
+    # cron
+    cron:
+        build:
+            context: ./docker/services/cron
+            dockerfile: cron.dockerfile
+            args:
+                DOCKER_USER: '${DOCKER_USER:-ubuntu}'
+                DOCKER_UID: '${DOCKER_UID:-1000}'
+        depends_on:
+            - app
+        volumes:
+            - ./:/var/www
+        restart: unless-stopped
+        networks:
+            - laravel
+
+    # horizon
+    horizon:
+        build:
+            context: ./docker/services/horizon
+            dockerfile: horizon.dockerfile
+            args:
+                DOCKER_USER: '${DOCKER_USER:-ubuntu}'
+                DOCKER_UID: '${DOCKER_UID:-1000}'
+        depends_on:
+            - app
+        volumes:
+            - ./:/var/www
+        environment:
+            APP_ENV: production
+            QUEUE_CONNECTION: redis
+        restart: unless-stopped
+        networks:
+            - laravel
+
+    # web
+    nginx:
+        build:
+            context: ./docker/services/web
+            dockerfile: web.dockerfile
+        restart: unless-stopped
+        ports:
+            - "${APP_PORT:-80}:80"
+        volumes:
+            - ./:/var/www
+            - ./docker/services/web/conf:/etc/nginx/conf.d/
+        networks:
+            - laravel
+        depends_on:
+            - app
+
+    # db 
+    mysql:
+        image: 'mysql/mysql-server:8.0'
+        restart: unless-stopped
+        environment:
+            MYSQL_DATABASE: ${DB_DATABASE:-laravel}
+            MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-root}
+            MYSQL_PASSWORD: ${DB_PASSWORD:-userpass}
+            MYSQL_USER: ${DB_USERNAME:-username}
+        volumes:
+            - ./docker/volumes/mysql:/var/lib/mysql
+        ports:
+            - '${FORWARD_DB_PORT:-3306}:3306'
+        networks:
+            - laravel
+
+    # redis
+    redis:
+        image: redis:latest
+        networks:
+            - laravel
+    phpmyadmin:
+        image: phpmyadmin/phpmyadmin
+        container_name: phpmyadmin
+        restart: unless-stopped
+        ports:
+            - "${PHP_MY_ADMIN_PORT:-8081}:80"
+        environment:
+            PMA_HOST: mysql
+            PMA_PORT: 3306
+        depends_on:
+            - mysql
+        networks:
+            - laravel
+
+networks:
+    laravel:
+        driver: bridge

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -e
+
+INFRA_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_ROOT="$(cd "${INFRA_DIR}/.." && pwd)"
+
+cd "${INFRA_DIR}"
+
+exec docker compose --env-file "${PROJECT_ROOT}/.env" -f docker-compose.yml "$@"
